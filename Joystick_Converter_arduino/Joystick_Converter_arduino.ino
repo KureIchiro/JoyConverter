@@ -14,24 +14,14 @@ const ControllerPins controllers[] = {
   {32, 33, 34, 35, {36, 37, 38}, {39, 40, 41}, 1}
 };
 
-const uint8_t PIN_BUTTON4 = 42;
-const uint8_t PIN_TURBO4 = 43;
-const uint8_t PIN_MODE = 44;
-
 const uint32_t SERIAL_INTERVAL_MS = 12;
 const uint32_t TURBO_INTERVAL_MS = 40;
-const uint32_t MODE_HOLD_MS = 1000;
-const uint32_t LED_INTERVAL_2P_MS = 1000;
-const uint32_t LED_INTERVAL_4BUTTON_MS = 500;
+const uint32_t LED_INTERVAL_MS = 1000;
 
 uint32_t lastSerialTick = 0;
 uint32_t lastTurboTick = 0;
 bool turboState = false;
 
-bool fourButtonMode = false;
-bool modePressed = false;
-bool modeToggled = false;
-uint32_t modePressTick = 0;
 bool ledOn = false;
 uint32_t lastLedTick = 0;
 
@@ -61,16 +51,8 @@ uint8_t readController(const ControllerPins &pins) {
     }
   }
 
-  if (fourButtonMode) {
-    const bool pressed = digitalRead(PIN_BUTTON4) == LOW;
-    const bool turboEnabled = digitalRead(PIN_TURBO4) == LOW;
-
-    if (pressed && (!turboEnabled || !turboState)) {
-      data &= ~(1U << 7);
-    }
-  } else if (pins.id != 0) {
-    data |= 1U << 7;
-  } else {
+  // b7 はコントローラーの番号 (0 = 1P, 1 = 2P)
+  if (pins.id == 0) {
     data &= ~(1U << 7);
   }
 
@@ -83,26 +65,8 @@ void setLed(bool on, uint32_t now) {
   lastLedTick = now;
 }
 
-void updateMode(uint32_t now) {
-  if (digitalRead(PIN_MODE) == LOW) {
-    if (!modePressed) {
-      modePressed = true;
-      modeToggled = false;
-      modePressTick = now;
-    } else if (!modeToggled && now - modePressTick >= MODE_HOLD_MS) {
-      fourButtonMode = !fourButtonMode;
-      modeToggled = true;
-      setLed(true, now);
-    }
-  } else {
-    modePressed = false;
-  }
-}
-
 void updateLed(uint32_t now) {
-  const uint32_t interval = fourButtonMode ? LED_INTERVAL_4BUTTON_MS : LED_INTERVAL_2P_MS;
-
-  if (now - lastLedTick >= interval) {
+  if (now - lastLedTick >= LED_INTERVAL_MS) {
     setLed(!ledOn, now);
   }
 }
@@ -119,9 +83,6 @@ void setup() {
       pinMode(pins.turbo[button], INPUT_PULLUP);
     }
   }
-  pinMode(PIN_BUTTON4, INPUT_PULLUP);
-  pinMode(PIN_TURBO4, INPUT_PULLUP);
-  pinMode(PIN_MODE, INPUT_PULLUP);
   pinMode(LED_BUILTIN, OUTPUT);
   setLed(true, millis());
 
@@ -136,19 +97,14 @@ void loop() {
     lastTurboTick = now;
   }
 
-  updateMode(now);
   updateLed(now);
 
   if (now - lastSerialTick >= SERIAL_INTERVAL_MS) {
-    if (fourButtonMode) {
-      Serial1.write(readController(controllers[0]));
-    } else {
-      const uint8_t frame[] = {
-        readController(controllers[0]),
-        readController(controllers[1])
-      };
-      Serial1.write(frame, sizeof(frame));
-    }
+    const uint8_t frame[] = {
+      readController(controllers[0]),
+      readController(controllers[1])
+    };
+    Serial1.write(frame, sizeof(frame));
     lastSerialTick = now;
   }
 }
