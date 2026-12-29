@@ -12,15 +12,14 @@ PC につないだコントローラ（USB・Bluetooth）を、USB シリアル�
 
 - Windows 10 / 11 の PC
 - **3.3V** の USB シリアル変換（CH340・CP2102・FT232 など。5V / 3.3V の切り替えがあるものは 3.3V にします）
-- ジャンパワイヤ 2 本（2P を 4 ボタンで使うときは USB シリアル変換がもう 1 つ）
+- ジャンパワイヤ 2 本
 
 ## つなぎ方
 
 | USB シリアル変換 | TTGO VGA32 |
 |---|---|
-| TX | IO39（2 人・3 ボタンと SNES は 2 人分、1 人・4 ボタンは 1P） |
+| TX | IO39（1P・2P の 2 人分） |
 | GND | GND |
-| 2 つ目の TX（1 人・4 ボタンの 2P。メガドライブ・PC エンジン） | IO34 |
 
 VCC（5V / 3.3V）はつなぎません。TTGO は今までどおり自分の USB から電源を取ります。
 
@@ -29,15 +28,20 @@ VCC（5V / 3.3V）はつなぎません。TTGO は今までどおり自分の US
 1. コントローラを PC につなぎます。Bluetooth のもの（PS4・PS5・Switch Pro など）は、先に Windows の設定でペアリングします。
 2. `PadToSerial.exe` を起動します。
 3. 「送り方」を選びます。
-   - **2 人・3 ボタン**: SNES 以外の全機種。1P と 2P を IO39 に送ります。
-   - **1 人・4 ボタン**: メガドライブ・PC エンジン。1P を IO39 に送ります。2P は「IO34 へ」で選んだポートに送ります。
-   - **SNES（2 人）**: SNES。1P と 2P を IO39 に送ります。
+   - **MD/PCE/SNES（2 人）**（初期値）: メガドライブ・PC エンジン・SNES。1 人 2 バイトで送ります。
+   - **2 人・3 ボタン**: 1 バイトの形式を受け付ける、そのほかの機種。
 4. 「TTGO の IO39 へ」で USB シリアル変換のポートを選びます。
 5. 1P・2P のコントローラを選び、「送る」を押します。
 
 - **ボタンの割り当て**: 枠をクリックしてから、コントローラのボタンを押します（右クリック = 消す、Esc = やめる）。「連射」の列に割り当てたボタンは、押している間連射になります。割り当てはコントローラの種類ごとに覚えます。
-- **SNES の割り当て**: 上・下・左・右・①・②・X・Y・SELECT・START・SL・SR を割り当てられます（① ② は A・B、SL・SR は L・R）。方向には十字キーもボタンも割り当てられます。ほかの送り方の割り当てとは別に覚えます。
-- 方向は十字キーです（SNES では割り当てたもの）。「左スティックでも方向を入れる」で、スティックも使えます。
+| 割り当ての項目（MD） | A | B | C | X | Y | Z | MODE | START |
+|---|---|---|---|---|---|---|---|---|
+| PC エンジン | − | II | I | − | − | − | SELECT | RUN |
+| SNES | Y | B | A | L | X | R | SELECT | START |
+
+- **MD/PCE/SNES の割り当て**: 上・下・左・右・A・B・C・X・Y・Z・MODE・START を割り当てられます。3 ボタンの割り当てとは別に覚えます。初期値は PS の配置で □=A、×=B、○=C、L2=X、△=Y、R2=Z、SELECT=MODE です。割り当てたボタンだけが効きます。
+- SNES では A=Y、B=B、C=A、X=L、Y=X、Z=R、MODE=SELECT になります。起動メニューは ○ が決定、× が戻るです。
+- 方向は十字キーです（MD/PCE/SNES では割り当てたもの）。「左スティックでも方向を入れる」で、スティックも使えます。
 - 「起動したらすぐ送る」にすると、次から起動するだけで送ります。
 - 窓を最小化しても送り続けます。
 
@@ -60,15 +64,14 @@ A Windows app that sends the controllers connected to your PC (USB or Bluetooth)
 
 - A Windows 10 / 11 PC
 - A **3.3 V** USB-serial adapter (CH340, CP2102, FT232, etc.; if it has a 5 V / 3.3 V switch, set it to 3.3 V)
-- 2 jumper wires (and a second adapter to use player 2 with 4 buttons)
+- 2 jumper wires
 
 ## Wiring
 
 | USB-serial adapter | TTGO VGA32 |
 |---|---|
-| TX | IO39 (both players in the 3-button and SNES modes, player 1 in the 4-button mode) |
+| TX | IO39 (both players) |
 | GND | GND |
-| TX of a second adapter (player 2 with 4 buttons: Mega Drive, PC Engine) | IO34 |
 
 Do not connect VCC (5 V / 3.3 V). The TTGO keeps its power from its own USB.
 
@@ -77,15 +80,20 @@ Do not connect VCC (5 V / 3.3 V). The TTGO keeps its power from its own USB.
 1. Connect the controllers to the PC. Pair Bluetooth controllers (PS4, PS5, Switch Pro, etc.) in the Windows settings first.
 2. Start `PadToSerial.exe`.
 3. Choose the mode.
-   - **2 players, 3 buttons**: all machines except the SNES. Players 1 and 2 are sent to IO39.
-   - **1 player, 4 buttons**: Mega Drive, PC Engine. Player 1 is sent to IO39, player 2 to the port chosen in "To IO34".
-   - **SNES (2 players)**: SNES. Players 1 and 2 are sent to IO39.
+   - **MD/PCE/SNES (2 players)** (default): Mega Drive, PC Engine, SNES. 2 bytes per player.
+   - **2 players, 3 buttons**: other machines that read the 1-byte format.
 4. In "To TTGO IO39", choose the port of the USB-serial adapter.
 5. Choose the controllers for 1P and 2P, then press Start.
 
 - **Assigning buttons**: click a box, then press a button on the controller (right-click = clear, Esc = cancel). A button in the Turbo column fires repeatedly while held. Assignments are kept for each kind of controller.
-- **SNES assignments**: Up, Down, Left, Right, ①, ②, X, Y, SELECT, START, SL and SR can be assigned (① ② are A and B, SL / SR are L / R). Directions accept the D-pad as well as buttons. They are kept apart from the assignments of the other modes.
-- The D-pad moves (in the SNES mode, whatever is assigned). With "Left stick also moves", the stick works too.
+| Item (MD) | A | B | C | X | Y | Z | MODE | START |
+|---|---|---|---|---|---|---|---|---|
+| PC Engine | − | II | I | − | − | − | SELECT | RUN |
+| SNES | Y | B | A | L | X | R | SELECT | START |
+
+- **MD/PCE/SNES assignments**: Up, Down, Left, Right, A, B, C, X, Y, Z, MODE and START can be assigned, apart from the 3-button ones. Defaults in PS terms: Square = A, Cross = B, Circle = C, L2 = X, Triangle = Y, R2 = Z, SELECT = MODE. Only assigned buttons have an effect.
+- On the SNES these are A = Y, B = B, C = A, X = L, Y = X, Z = R, MODE = SELECT. In the boot menus Circle is OK and Cross is back.
+- The D-pad moves (in the MD/PCE/SNES mode, whatever is assigned). With "Left stick also moves", the stick works too.
 - With "Start sending when launched", the app starts sending as soon as it is launched.
 - It keeps sending while the window is minimized.
 

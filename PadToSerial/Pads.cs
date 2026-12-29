@@ -27,7 +27,7 @@ namespace PadToSerial
 
         public abstract bool Read(bool useStick, out RawPad pad);
         public abstract Mapping DefaultMapping();
-        public abstract Mapping DefaultSnes();
+        public abstract Mapping DefaultMd();
         public override string ToString() { return Name; }
 
         protected static string Clean(string s) { return s.Replace("=", "_").Replace("\r", "").Replace("\n", "").Trim(); }
@@ -52,7 +52,7 @@ namespace PadToSerial
 
         public override Mapping DefaultMapping() { return new Mapping(new[] { 0, 1, 2, 7 }, new[] { 5, 4, -1, -1 }); }
 
-        public override Mapping DefaultSnes() { return Mapping.ForSnes(7, 6, 1, 0, 3, 2, 4, 5); }
+        public override Mapping DefaultMd() { return Mapping.ForMd(7, 6, 2, 0, 1, 10, 3, 11); }
 
         public override bool Read(bool useStick, out RawPad p)
         {
@@ -98,7 +98,7 @@ namespace PadToSerial
 
         public override Mapping DefaultMapping() { return new Mapping(new[] { 0, 1, 2, 3 }, new[] { -1, -1, -1, -1 }); }
 
-        public override Mapping DefaultSnes() { return Mapping.ForSnes(9, 8, 2, 1, 3, 0, 4, 5); }
+        public override Mapping DefaultMd() { return Mapping.ForMd(9, 8, 0, 1, 2, 6, 3, 7); }
 
         public override bool Read(bool useStick, out RawPad p)
         {

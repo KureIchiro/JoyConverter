@@ -16,16 +16,16 @@ namespace PadToSerial
         readonly Settings settings;
         readonly Sender output = new Sender();
         readonly Dictionary<string, Mapping> maps = new Dictionary<string, Mapping>();
-        readonly Dictionary<string, Mapping> snesMaps = new Dictionary<string, Mapping>();
+        readonly Dictionary<string, Mapping> mdMaps = new Dictionary<string, Mapping>();
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly Timer timer = new Timer();
         readonly PlayerPanel[] players = new PlayerPanel[2];
         List<PadDevice> pads = new List<PadDevice>();
 
-        RadioButton rb3, rb4, rbSnes;
-        ComboBox cbPort1, cbPort2;
+        RadioButton rb3, rbMd;
+        ComboBox cbPort1;
         Button btnStart;
-        Label lblStatus, lblPort2, lblHint;
+        Label lblStatus, lblHint;
         CheckBox chkAuto, chkStick;
         bool loading;
 
@@ -33,7 +33,7 @@ namespace PadToSerial
         ulong learnBase;
         long learnUntil;
 
-        SendMode Mode { get { return rbSnes.Checked ? SendMode.Snes : rb4.Checked ? SendMode.One4 : SendMode.Two3; } }
+        SendMode Mode { get { return rbMd.Checked ? SendMode.Md : SendMode.Two3; } }
 
         public MainForm(string renderMode)
         {
@@ -63,9 +63,8 @@ namespace PadToSerial
             Controls.Add(root);
 
             loading = true;
-            rb4.Checked = settings.Mode == "4";
-            rbSnes.Checked = settings.Mode == "S";
-            rb3.Checked = !rb4.Checked && !rbSnes.Checked;
+            rbMd.Checked = settings.Mode != "3";
+            rb3.Checked = !rbMd.Checked;
             chkAuto.Checked = settings.AutoStart;
             chkStick.Checked = settings.UseStick;
             players[0].Key = settings.Pad1;
@@ -114,26 +113,20 @@ namespace PadToSerial
             var t = NewTable(3);
             g.Controls.Add(t);
 
-            rb3 = new RadioButton { Text = Tx.T("2 人・3 ボタン(SNES 以外)", "2 players, 3 buttons (all but SNES)"), AutoSize = true };
-            rb4 = new RadioButton { Text = Tx.T("1 人・4 ボタン(メガドライブ・PC エンジン)", "1 player, 4 buttons (Mega Drive, PC Engine)"), AutoSize = true };
+            rb3 = new RadioButton { Text = Tx.T("2 人・3 ボタン", "2 players, 3 buttons"), AutoSize = true };
+            rbMd = new RadioButton { Text = Tx.T("MD/PCE/SNES(2 人)", "MD/PCE/SNES (2 players)"), AutoSize = true };
             var modes = NewFlow();
             modes.Controls.Add(rb3);
-            modes.Controls.Add(rb4);
-            rbSnes = new RadioButton { Text = Tx.T("SNES(2 人)", "SNES (2 players)"), AutoSize = true };
-            modes.Controls.Add(rbSnes);
+            modes.Controls.Add(rbMd);
             t.Controls.Add(NewLabel(Tx.T("送り方", "Mode")), 0, 0);
             t.Controls.Add(modes, 1, 0);
             t.SetColumnSpan(modes, 2);
 
             cbPort1 = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = u * 24 };
-            cbPort2 = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = u * 24 };
             var btnPorts = new Button { Text = Tx.T("ポートを探し直す", "Find ports again"), AutoSize = true };
-            lblPort2 = NewLabel(Tx.T("IO34 へ(2P。4 ボタンのとき)", "To IO34 (2P, 4 buttons)"));
             t.Controls.Add(NewLabel(Tx.T("TTGO の IO39 へ", "To TTGO IO39")), 0, 1);
             t.Controls.Add(cbPort1, 1, 1);
             t.Controls.Add(btnPorts, 2, 1);
-            t.Controls.Add(lblPort2, 0, 2);
-            t.Controls.Add(cbPort2, 1, 2);
 
             btnStart = new Button { Text = Tx.T("送る", "Start"), AutoSize = true, MinimumSize = new Size(u * 7, (int)(u * 1.9)) };
             lblStatus = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(8, 3, 3, 3), MaximumSize = new Size(u * 30, 0) };
@@ -146,10 +139,9 @@ namespace PadToSerial
             t.Controls.Add(chkAuto, 0, 4);
             t.SetColumnSpan(chkAuto, 3);
 
-            foreach (var rb in new[] { rb3, rb4, rbSnes })
+            foreach (var rb in new[] { rb3, rbMd })
                 rb.CheckedChanged += (s, e) => { if (!loading && ((RadioButton)s).Checked) ModeChanged(); };
             cbPort1.SelectedIndexChanged += (s, e) => { if (!loading) RestartIfRunning(); };
-            cbPort2.SelectedIndexChanged += (s, e) => { if (!loading) { UpdateModeUi(); RestartIfRunning(); } };
             btnPorts.Click += (s, e) => { FillPorts(); RestartIfRunning(); };
             btnStart.Click += (s, e) => { if (output.Running) StopSending(); else StartSending(); };
             return g;
@@ -180,18 +172,13 @@ namespace PadToSerial
         void FillPorts()
         {
             string p1 = SelectedPort(cbPort1) ?? settings.Port1;
-            string p2 = cbPort2.Items.Count > 0 ? (SelectedPort(cbPort2) ?? "") : settings.Port2;
             bool was = loading;
             loading = true;
             var list = PortItem.Find();
             cbPort1.Items.Clear();
-            cbPort2.Items.Clear();
-            cbPort2.Items.Add(Tx.T("(使わない)", "(not used)"));
-            foreach (var p in list) { cbPort1.Items.Add(p); cbPort2.Items.Add(p); }
+            foreach (var p in list) cbPort1.Items.Add(p);
             int i1 = IndexOfPort(cbPort1, p1);
             cbPort1.SelectedIndex = i1 >= 0 ? i1 : (cbPort1.Items.Count > 0 ? 0 : -1);
-            int i2 = IndexOfPort(cbPort2, p2);
-            cbPort2.SelectedIndex = i2 >= 0 ? i2 : 0;
             loading = was;
         }
 
@@ -219,36 +206,23 @@ namespace PadToSerial
         void UpdateModeUi()
         {
             var mode = Mode;
-            bool four = mode == SendMode.One4;
-            cbPort2.Enabled = four;
-            lblPort2.Enabled = four;
-            bool p2 = !four || SelectedPort(cbPort2) != null;
-            players[1].Box.Text = "2P" + (p2 ? "" : Tx.T("(送らない: IO34 のポートを選ぶと送る)", " (not sent: choose the IO34 port)"));
             foreach (var pl in players) pl.SetMode(mode);
-            lblHint.Text = mode == SendMode.Snes
+            lblHint.Text = mode == SendMode.Md
                 ? Tx.T("割り当て: 枠をクリックしてから、コントローラのボタンか十字キーを押します(右クリック = 消す、Esc = やめる)。"
-                     + "① ② X Y は SNES の A B X Y、SL・SR は L・R です。割り当ては 3・4 ボタンの送り方とは別に覚えます。",
+                     + "SNES では A=Y、B=B、C=A、X=L、Y=X、Z=R、MODE=SELECT です。割り当ては 3 ボタンとは別に覚えます。",
                        "Assigning: click a box, then press a button or the D-pad on the controller (right-click = clear, Esc = cancel). "
-                     + "① ② X Y are A B X Y of the SNES, SL / SR are L / R. These assignments are kept apart from those of the other two modes.")
-                : Tx.T("ボタンの割り当て: 枠をクリックしてから、コントローラのボタンを押します(右クリック = 消す、Esc = やめる)。"
-                     + "方向は十字キーです。ボタン 4 は 4 ボタンのときだけ送ります(メガドライブの START、PC エンジンの RUN)。",
-                       "Assigning: click a box, then press a button on the controller (right-click = clear, Esc = cancel). "
-                     + "The D-pad moves. Button 4 is sent only in the 4-button mode (Mega Drive START, PC Engine RUN).");
+                     + "On the SNES: A = Y, B = B, C = A, X = L, Y = X, Z = R, MODE = SELECT. These assignments are kept apart from the 3-button mode.")
+                : Tx.T("ボタンの割り当て: 枠をクリックしてから、コントローラのボタンを押します(右クリック = 消す、Esc = やめる)。方向は十字キーです。",
+                       "Assigning: click a box, then press a button on the controller (right-click = clear, Esc = cancel). The D-pad moves.");
         }
 
         void StartSending()
         {
             string p1 = SelectedPort(cbPort1);
             if (p1 == null) { lblStatus.Text = Tx.T("TTGO の IO39 へつなぐポートを選んでください", "Choose the port for TTGO IO39"); return; }
-            string p2 = Mode == SendMode.One4 ? SelectedPort(cbPort2) : null;
-            if (p2 != null && string.Equals(p1, p2, StringComparison.OrdinalIgnoreCase))
-            {
-                lblStatus.Text = Tx.T("IO39 と IO34 には別のポートを選んでください", "Choose different ports for IO39 and IO34");
-                return;
-            }
             ApplyPads();
             output.UseStick = chkStick.Checked;
-            output.Start(p1, p2, Mode);
+            output.Start(p1, Mode);
             btnStart.Text = Tx.T("止める", "Stop");
         }
 
@@ -308,13 +282,13 @@ namespace PadToSerial
         Mapping MapFor(PadDevice d)
         {
             if (d == null) return null;
-            bool snes = Mode == SendMode.Snes;
-            var known = snes ? snesMaps : maps;
+            bool md = Mode == SendMode.Md;
+            var known = md ? mdMaps : maps;
             Mapping m;
             if (known.TryGetValue(d.MapKey, out m)) return m;
             string saved;
-            if ((snes ? settings.SnesMaps : settings.Maps).TryGetValue(d.MapKey, out saved)) m = Mapping.Load(saved, snes ? Mapping.Snes : Mapping.Buttons);
-            if (m == null) m = snes ? d.DefaultSnes() : d.DefaultMapping();
+            if ((md ? settings.MdMaps : settings.Maps).TryGetValue(d.MapKey, out saved)) m = Mapping.Load(saved, md ? Mapping.Md : Mapping.Buttons);
+            if (m == null) m = md ? d.DefaultMd() : d.DefaultMapping();
             known[d.MapKey] = m;
             return m;
         }
@@ -351,7 +325,7 @@ namespace PadToSerial
             if (d == null) return 0;
             RawPad r;
             try { if (!d.Read(chkStick.Checked, out r)) return 0; } catch (Exception) { return 0; }
-            return Mode == SendMode.Snes ? Input.Bits(r) : r.Buttons;
+            return Mode == SendMode.Md ? Input.Bits(r) : r.Buttons;
         }
 
         internal void StartLearn(int player, int row, int col)
@@ -418,7 +392,8 @@ namespace PadToSerial
                     RawPad r;
                     bool ok;
                     try { ok = d.Read(chkStick.Checked, out r); } catch (Exception) { ok = false; r = new RawPad(); }
-                    bits = Protocol.Logical(mode, r, ok, MapFor(d), now);
+                    var m = MapFor(d);
+                    bits = Protocol.Logical(mode, r, ok, m, now);
                     players[i].SetConnected(ok);
                 }
                 else players[i].SetConnected(true);
@@ -433,15 +408,14 @@ namespace PadToSerial
             output.Stop();
             if (!renderOnly)
             {
-                settings.Mode = Mode == SendMode.Snes ? "S" : Mode == SendMode.One4 ? "4" : "3";
+                settings.Mode = Mode == SendMode.Md ? "M" : "3";
                 settings.Port1 = SelectedPort(cbPort1) ?? "";
-                settings.Port2 = SelectedPort(cbPort2) ?? "";
                 settings.Pad1 = players[0].Key ?? "";
                 settings.Pad2 = players[1].Key ?? "";
                 settings.AutoStart = chkAuto.Checked;
                 settings.UseStick = chkStick.Checked;
                 foreach (var kv in maps) settings.Maps[kv.Key] = kv.Value.Save();
-                foreach (var kv in snesMaps) settings.SnesMaps[kv.Key] = kv.Value.Save();
+                foreach (var kv in mdMaps) settings.MdMaps[kv.Key] = kv.Value.Save();
                 settings.Save();
             }
             base.OnFormClosing(e);
@@ -470,6 +444,8 @@ namespace PadToSerial
         {
             Panel.Controls.Add(new Label { Text = Tx.T("押している間", "Normal"), AutoSize = true, Anchor = AnchorStyles.None }, column + 1, 0);
             if (turbo) Panel.Controls.Add(new Label { Text = Tx.T("連射", "Turbo"), AutoSize = true, Anchor = AnchorStyles.None }, column + 2, 0);
+            if (names[names.Length - 1].Contains(" / "))   // MD/PCE/SNES の表の見出し
+                Panel.Controls.Add(new Label { Text = "MD / PCE / SNES", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(column == 0 ? 3 : u, 3, 3, 3) }, column, 0);
             for (int i = 0; i < rows.Length; i++)
             {
                 int r = rows[i];
@@ -492,18 +468,18 @@ namespace PadToSerial
 
     sealed class PlayerPanel
     {
-        static readonly string[] ButtonRows = { Tx.T("ボタン 1", "Button 1"), Tx.T("ボタン 2", "Button 2"), Tx.T("ボタン 3", "Button 3"), Tx.T("ボタン 4", "Button 4") };
-        static readonly string[] SnesRows = { Tx.T("上", "Up"), Tx.T("下", "Down"), Tx.T("左", "Left"), Tx.T("右", "Right"), "START", "SELECT", "① (A)", "② (B)", "X", "Y", "SL", "SR" };
+        static readonly string[] ButtonRows = { Tx.T("ボタン 1", "Button 1"), Tx.T("ボタン 2", "Button 2"), Tx.T("ボタン 3", "Button 3") };
+        static readonly string[] MdRows = { Tx.T("上", "Up"), Tx.T("下", "Down"), Tx.T("左", "Left"), Tx.T("右", "Right"), "START / RUN / START", "MODE / SEL / SEL", "A / − / Y", "B / II / B", "C / I / A", "X / − / L", "Y / − / X", "Z / − / R" };
 
         public readonly GroupBox Box;
         public readonly ComboBox Devices;
         public readonly StateView State;
         public string Key;
-        readonly MapTable buttons, snes;
+        readonly MapTable buttons, md;
         readonly int u;
         readonly Label lblLost;
 
-        public Button[,] Cells(SendMode mode) { return (mode == SendMode.Snes ? snes : buttons).Cells; }
+        public Button[,] Cells(SendMode mode) { return (mode == SendMode.Md ? md : buttons).Cells; }
 
         public PadDevice Device { get { return Devices.SelectedItem as PadDevice; } }
 
@@ -515,11 +491,11 @@ namespace PadToSerial
             Box.Controls.Add(t);
             Devices = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = u * 21 };
             t.Controls.Add(Devices, 0, 0);
-            buttons = new MapTable(form, player, u, ButtonRows, 3).Add(true, 0, 1, 2, 3);
-            snes = new MapTable(form, player, u, SnesRows, 5).Add(false, 0, 1, 2, 3, 5, 4).Add(true, 6, 7, 8, 9, 10, 11);
-            snes.Panel.Visible = false;
+            buttons = new MapTable(form, player, u, ButtonRows, 3).Add(true, 0, 1, 2);
+            md = new MapTable(form, player, u, MdRows, 5).Add(false, 0, 1, 2, 3, 5, 4).Add(true, 6, 7, 8, 9, 10, 11);
+            md.Panel.Visible = false;
             t.Controls.Add(buttons.Panel, 0, 1);
-            t.Controls.Add(snes.Panel, 0, 2);
+            t.Controls.Add(md.Panel, 0, 2);
             State = new StateView { Height = (int)(u * 1.6), Width = u * 18, Margin = new Padding(3, 8, 3, 3) };
             t.Controls.Add(State, 0, 3);
             lblLost = new Label { AutoSize = true, ForeColor = Color.Firebrick, Visible = false, Text = Tx.T("このコントローラが見つかりません(つなぎ直したら「コントローラを探し直す」)", "Controller not found (reconnect it, then \"Find controllers again\")"), MaximumSize = new Size(u * 21, 0) };
@@ -529,12 +505,12 @@ namespace PadToSerial
 
         public void SetMode(SendMode mode)
         {
-            bool s = mode == SendMode.Snes;
+            bool s = mode == SendMode.Md;
             buttons.Panel.Visible = !s;
-            snes.Panel.Visible = s;
-            buttons.Labels[3].ForeColor = mode == SendMode.One4 ? SystemColors.ControlText : SystemColors.GrayText;
+            md.Panel.Visible = s;
             State.Width = u * (s ? 29 : 18);
-            State.Snes = s;
+            State.Height = (int)(u * (s ? 3.8 : 1.6));
+            State.Md = s;
         }
 
         public void SetConnected(bool ok)
@@ -545,11 +521,11 @@ namespace PadToSerial
 
     sealed class StateView : Control
     {
-        static readonly string[] ButtonLabels = { "↑", "↓", "←", "→", "1", "2", "3", "4" };
-        static readonly string[] SnesLabels = { "↑", "↓", "←", "→", "①", "②", "X", "Y", "SEL", "STA", "SL", "SR" };
-        static readonly int[] SnesBits = { 0, 1, 2, 3, 6, 7, 8, 9, 5, 4, 10, 11 };
+        static readonly string[] ButtonLabels = { "↑", "↓", "←", "→", "1", "2", "3" };
+        static readonly string[] MdLabels = { "↑", "↓", "←", "→", "A\n−\nY", "B\nII\nB", "C\nI\nA", "X\n−\nL", "Y\n−\nX", "Z\n−\nR", "MOD\nSEL\nSEL", "STA\nRUN\nSTA" };
+        static readonly int[] MdBits = { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 5, 4 };
         int bits;
-        bool snes;
+        bool md;
 
         public StateView()
         {
@@ -563,21 +539,21 @@ namespace PadToSerial
             set { if (bits != value) { bits = value; Invalidate(); } }
         }
 
-        public bool Snes
+        public bool Md
         {
-            set { if (snes != value) { snes = value; bits = 0; Invalidate(); } }
+            set { if (md != value) { md = value; bits = 0; Invalidate(); } }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             g.Clear(BackColor);
-            var labels = snes ? SnesLabels : ButtonLabels;
+            var labels = md ? MdLabels : ButtonLabels;
             float w = (Width - 1) / (float)labels.Length;
             for (int i = 0; i < labels.Length; i++)
             {
                 var r = Rectangle.Round(new RectangleF(i * w + 1, 1, w - 3, Height - 3));
-                bool on = (bits & (1 << (snes ? SnesBits[i] : i))) != 0;
+                bool on = (bits & (1 << (md ? MdBits[i] : i))) != 0;
                 using (var b = new SolidBrush(on ? Color.FromArgb(0x2E, 0x7D, 0x32) : SystemColors.ControlLight))
                     g.FillRectangle(b, r);
                 TextRenderer.DrawText(g, labels[i], Font, r, on ? Color.White : SystemColors.ControlText,

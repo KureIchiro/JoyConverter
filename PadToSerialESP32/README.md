@@ -11,8 +11,7 @@ Bluetoothコントローラ（最大2台）をESP32につなぎ、アタリ仕�
 STM32版「2台対応アタリ仕様コントローラー USB＆シリアル変換器」と同じシリアル形式で出力するので、受信側（ESP32のメガドライブ・PCエンジン用エミュレータなど）はそのまま使えます。
 
 ```
-[BTコントローラ x2] ──Bluetooth──> [ESP32] ──GPIO25 TX──> 受信側 (1P / 2人3ボタン・SNES時は1P+2P)
-                                      │    ──GPIO26 TX──> 受信側 (2P / 1人4ボタン時のみ)
+[BTコントローラ x2] ──Bluetooth──> [ESP32] ──GPIO25 TX──> 受信側 (2人3ボタン・MD/PCE/SNES時は1P+2P)
               [ブラウザ] ──Wi-Fi(AP)──┘
 ```
 
@@ -27,10 +26,9 @@ STM32版「2台対応アタリ仕様コントローラー USB＆シリアル変�
 
 | 用途 | GPIO | 説明 |
 |---|---|---|
-| 1P用 TX | 25 | 2人3ボタン時は 1P→2P の順に2バイト、SNES時は 1P→2P の順に2バイトずつ送ります |
-| 2P用 TX | 26 | 1人4ボタン時のみ、2Pの1バイトを送ります |
+| 1P用 TX | 25 | 2人3ボタン時は 1P→2P の順に2バイト、MD/PCE/SNES時は 1P→2P の順に2バイトずつ送ります |
 | Web設定のON/OFF | 0 | 基板のBOOTボタン。1秒長押しでWi-Fiを入り切り |
-| LED | 2 | 内蔵LED。点滅の速さで、いまの送り方が分かります（遅い = 2人3ボタン、中くらい = 1人4ボタン、速い = SNES） |
+| LED | 2 | 内蔵LED。点滅の速さで、いまの送り方が分かります（0.5秒 = 2人3ボタン、1秒 = MD/PCE/SNES） |
 | GND | GND | 受信側とGNDを共通にしてください |
 
 GPIO16/17はPSRAMつきWROVERで使われているため、使っていません。
@@ -111,15 +109,20 @@ SSIDとパスワードは、`PadToSerialESP32.ino` の `AP_SSID` と `AP_PASS` �
 
 初期値は、ボタン1〜4が コントローラの A・B・X・Y です。連射は未登録です。
 
-送り方で **SNES** を選ぶと、表が SNES 用に替わります。割り当ては、ほかの送り方とは別に覚えます。
+| 割り当ての項目（MD） | A | B | C | X | Y | Z | MODE | START |
+|---|---|---|---|---|---|---|---|---|
+| PC エンジン | − | II | I | − | − | − | SELECT | RUN |
+| SNES | Y | B | A | L | X | R | SELECT | START |
 
-- 割り当てられるもの: 上・下・左・右・①・②・X・Y・SELECT・START・SL・SR（① ② は A・B、SL・SR は L・R）。連射は ①・②・X・Y・SL・SR に登録できます。
-- 方向も登録できます。枠をクリックして、十字キーかボタンを押します。
-- 初期値は、ボタンの位置に合わせてあります（右 = ①、下 = ②、上 = X、左 = Y、L1 = SL、R1 = SR）。
+送り方で **MD/PCE/SNES** を選ぶと、表が専用のものに替わります。割り当ては、2人3ボタンとは別に覚えます。
+
+- 割り当てられるもの: 上・下・左・右・A・B・C・X・Y・Z・MODE・START。連射は A・B・C・X・Y・Z に登録できます。
+- 初期値（A・B・X・Y はBluepad32の名前）は、A = X、B = A、C = B、X = L2、Y = Y、Z = R2、MODE = SELECT、START = START です。割り当てたボタンだけが効きます。
+- SNESでは、A = Y、B = B、C = A、X = L、Y = X、Z = R、MODE = SELECT になります（SNESエミュレータもこの形式に対応した版を使います）。
 
 #### 5. 動作テスト
 
-各パッドの欄にある **↑ ↓ ← → 1 2 3 4** のボタンを押している間、その入力が受信側に送られます。コントローラがなくても受信側の動作確認ができます（ボタン1〜4は、登録したコントローラのボタンの入力として送ります）。SNESでは、12個のボタンが並びます。
+各パッドの欄にある **↑ ↓ ← → 1 2 3 4** のボタンを押している間、その入力が受信側に送られます。コントローラがなくても受信側の動作確認ができます（ボタン1〜4は、登録したコントローラのボタンの入力として送ります）。MD/PCE/SNESでは、12個のボタンが並びます。
 
 パッドの欄の下には、いま押している入力がリアルタイムで表示されます。
 
@@ -131,20 +134,18 @@ SSIDとパスワードは、`PadToSerialESP32.ino` の `AP_SSID` と `AP_PASS` �
 
 | モード | 送るデータ | 内蔵LEDの点滅 |
 |---|---|---|
-| 2人3ボタン（SNES以外の全機種用） | 1Pと2Pの2バイトを、GPIO25から連続で送ります | 遅い（2秒ごとに点灯・消灯） |
-| 1人4ボタン（メガドライブ・PCエンジン用） | 1Pは1バイトをGPIO25から、2Pは1バイトをGPIO26から送ります。b7がボタン4になります | 中くらい（1秒ごと） |
-| SNES（SNES用、2人） | 1Pの2バイトと2Pの2バイトを、GPIO25から連続で送ります | 速い（0.5秒ごと） |
+| 2人3ボタン | 1Pと2Pの2バイトを、GPIO25から連続で送ります | 0.5秒ごとに点灯・消灯 |
+| MD/PCE/SNES（2人） | 1Pの2バイトと2Pの2バイトを、GPIO25から連続で送ります | 1秒ごとに点灯・消灯 |
 
 切り替え方は2通りあります。
 
 1. **設定画面**の「送り方」を選びます。
 2. **コントローラの2つのボタン**を1秒同時押しします。初期値は **L3+R3**（左右のスティック押し込み）で、設定画面の「モード切替」の枠から変更できます。片方でも空にすると、この方法は無効になります。
 
-- 同時押しでは、2人3ボタン → 1人4ボタン → SNES → 2人3ボタン の順に切り替わります。どれになったかは、内蔵LEDの点滅の速さで分かります。
+- 同時押しでは、2人3ボタン → MD/PCE/SNES → 2人3ボタン の順に切り替わります。どれになったかは、内蔵LEDの点滅の速さで分かります。
 - 押し続けても切り替わるのは1回だけです。離してからもう一度1秒押すと、次の切り替えになります。
 - 同時押しは、1Pでも2Pでも有効です。同時押しをしている間も、そのボタンの入力は送られるので、ゲームで使わないボタンを選んでください。
 - 切り替えは電源を切るまで有効です。電源を入れ直すと、設定の「起動時のモード」に戻ります。
-- 1人4ボタンモードのまま、4ボタンに対応していない機種で使うと、ボタン4を離している間は2Pの入力として扱われます。
 
 ### シリアル通信の仕様
 
@@ -152,20 +153,19 @@ SSIDとパスワードは、`PadToSerialESP32.ino` の `AP_SSID` と `AP_PASS` �
 |---|---|
 | 通信設定 | 115200bps（初期値。変更可）、8N1、送信のみ、3.3V |
 | 送信周期 | 12ms（初期値。変更可）。変化がなくても送り続けます |
-| 連射 | 約12.5回/秒（40msごとに反転）。ボタン2・4（SNESでは②・Y・SR）は、残りと逆位相 |
+| 連射 | 約12.5回/秒（40msごとに反転）。ボタン2・4（MD/PCE/SNESではB・X・Z）は、残りと逆位相 |
 
 各バイトは、すべて Active Low（0=ON、1=OFF）です。
 
 | bit | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
 |---|---|---|---|---|---|---|---|---|
 | 2人3ボタン | ID（0=1P, 1=2P） | ボタン3 | ボタン2 | ボタン1 | 右 | 左 | 下 | 上 |
-| 1人4ボタン | ボタン4 | ボタン3 | ボタン2 | ボタン1 | 右 | 左 | 下 | 上 |
-| SNES 組0 | ID（0=1P, 1=2P） | 0 | SELECT | START | 右 | 左 | 下 | 上 |
-| SNES 組1 | ID（0=1P, 1=2P） | 1 | SR | SL | Y | X | ② | ① |
+| MD/PCE/SNES 組0 | ID（0=1P, 1=2P） | 0 | MODE | START | 右 | 左 | 下 | 上 |
+| MD/PCE/SNES 組1 | ID（0=1P, 1=2P） | 1 | Z | Y | X | C | B | A |
 
-SNESは、1Pの組0・組1、2Pの組0・組1 の順に4バイトを送ります。
+MD/PCE/SNESは、1Pの組0・組1、2Pの組0・組1 の順に4バイトを送ります。
 
-何も押していないときの値は、2人3ボタンの1Pが `0x7F`、2Pが `0xFF`、1人4ボタンが `0xFF`、SNESが `0x3F` `0x7F` `0xBF` `0xFF` です。
+何も押していないときの値は、2人3ボタンの1Pが `0x7F`、2Pが `0xFF`、MD/PCE/SNESが `0x3F` `0x7F` `0xBF` `0xFF` です。
 
 ### 設定項目
 
@@ -186,7 +186,7 @@ SNESは、1Pの組0・組1、2Pの組0・組1 の順に4バイトを送ります
 
 - **Wi-FiはBluetoothの邪魔になります。** 同時に使うと、入力の遅れや切断が起きることがあります。設定が終わったら、BOOTボタンを1秒押してWi-Fiを切ってください。もう一度1秒押すと入ります。普段は「起動時にWi-Fiを有効にする」を外しておくのがおすすめです。
 - **電源を入れるときに、BOOTボタンを押したままにしないでください。** 書き込みモードに入ります。
-- **何も届かないとき**: 「送る」が押されているか、受信側とGNDがつながっているか、ボーレートが合っているかを確認してください。受信側が1P用と2P用で別の入力ピンなら、1人4ボタンモードでGPIO25とGPIO26を正しくつないでいるかも確認してください。
+- **何も届かないとき**: 「送る」が押されているか、受信側とGNDがつながっているか、ボーレートが合っているかを確認してください。
 - **コントローラが接続されないとき**: 先に「ペアリングを削除」を試してください。無印ESP32以外のチップでは、PS4などのクラシックBluetoothコントローラは接続できません。
 - **コンパイルで `Bluepad32.h` が見つからないとき**: ボードに、通常の「esp32」グループのものを選んでいる可能性があります。「ツール」→「ボード」→「ESP32 + Bluepad32 Arduino」のグループから選び直してください。
 - **書き込みが「Connecting…」から進まないとき**: ボードによっては、基板のBOOTボタンを押しながら書き込みを始める必要があります。
@@ -223,8 +223,7 @@ PadToSerial32 connects up to two Bluetooth controllers to an ESP32 and outputs t
 It outputs the same serial format as the STM32 version ("2-Player Atari Controller to USB & Serial Converter"), so the receiving side (for example the ESP32 Mega Drive / PC Engine emulators) works without changes.
 
 ```
-[BT controller x2] ──Bluetooth──> [ESP32] ──GPIO25 TX──> receiver (1P; 1P+2P in 2-player 3-button and SNES modes)
-                                     │    ──GPIO26 TX──> receiver (2P; used only in 1-player 4-button mode)
+[BT controller x2] ──Bluetooth──> [ESP32] ──GPIO25 TX──> receiver (1P; 1P+2P in 2-player 3-button, MD/PCE/SNES mode)
               [browser] ──Wi-Fi (AP)─┘
 ```
 
@@ -239,10 +238,9 @@ It outputs the same serial format as the STM32 version ("2-Player Atari Controll
 
 | Purpose | GPIO | Description |
 |---|---|---|
-| 1P TX | 25 | In 2-player 3-button mode, sends 2 bytes (1P, then 2P); in SNES mode, 2 bytes for 1P, then 2 bytes for 2P |
-| 2P TX | 26 | Sends 1 byte for 2P, in 1-player 4-button mode only |
+| 1P TX | 25 | In 2-player 3-button mode, sends 2 bytes (1P, then 2P); in MD/PCE/SNES mode, 2 bytes for 1P, then 2 bytes for 2P |
 | Web setup on/off | 0 | The BOOT button on the board. Hold for 1 second to turn Wi-Fi on or off |
-| LED | 2 | Built-in LED. The blinking speed shows the current mode (slow = 2 players, 3 buttons; medium = 1 player, 4 buttons; fast = SNES) |
+| LED | 2 | Built-in LED. The blinking speed shows the current mode (0.5 s = 2 players, 3 buttons; 1 s = MD/PCE/SNES) |
 | GND | GND | Connect to the receiver’s GND |
 
 GPIO16 and GPIO17 are not used because the WROVER with PSRAM uses them for the PSRAM.
@@ -323,15 +321,20 @@ For each of 1P and 2P, output buttons 1 to 4 have two columns:
 
 By default, buttons 1 to 4 are the controller’s A, B, X and Y. Rapid fire is not assigned.
 
-When you select **SNES** as the mode, the table changes to the SNES one. Its assignments are kept apart from those of the other modes.
+| Item (MD) | A | B | C | X | Y | Z | MODE | START |
+|---|---|---|---|---|---|---|---|---|
+| PC Engine | − | II | I | − | − | − | SELECT | RUN |
+| SNES | Y | B | A | L | X | R | SELECT | START |
 
-- You can assign Up, Down, Left, Right, ①, ②, X, Y, SELECT, START, SL and SR (① ② are A and B, SL / SR are L / R). Rapid fire is available for ①, ②, X, Y, SL and SR.
-- Directions can be assigned too: click a box, then press the D-pad or a button.
-- The defaults follow the position of the buttons (right = ①, bottom = ②, top = X, left = Y, L1 = SL, R1 = SR).
+When you select **MD/PCE/SNES** as the mode, the table changes to its own one. Its assignments are kept apart from those of the 3-button mode.
+
+- You can assign Up, Down, Left, Right, A, B, C, X, Y, Z, MODE and START. Rapid fire is available for A, B, C, X, Y and Z.
+- Defaults (controller side in Bluepad32 names): A = X, B = A, C = B, X = L2, Y = Y, Z = R2, MODE = SELECT, START = START. Only assigned buttons have an effect.
+- On the SNES these are: A = Y, B = B, C = A, X = L, Y = X, Z = R, MODE = SELECT (use the SNES emulator version that reads this format).
 
 #### 5. Test the output
 
-While you hold one of the **↑ ↓ ← → 1 2 3 4** buttons in a pad’s box, that input is sent to the receiver. You can check the receiver without a controller. (Buttons 1 to 4 are sent as the input of the controller button assigned to them.) In SNES mode there are 12 of these buttons.
+While you hold one of the **↑ ↓ ← → 1 2 3 4** buttons in a pad’s box, that input is sent to the receiver. You can check the receiver without a controller. (Buttons 1 to 4 are sent as the input of the controller button assigned to them.) In MD/PCE/SNES mode there are 12 of these buttons.
 
 Below each pad, the inputs currently pressed are shown in real time.
 
@@ -343,20 +346,18 @@ Press “Save” to store the settings in the ESP32, so they are kept after powe
 
 | Mode | Data sent | Built-in LED |
 |---|---|---|
-| 2 players, 3 buttons (all systems except the SNES) | Sends 2 bytes (1P, then 2P) in a row from GPIO25 | Slow blinking (2 s on, 2 s off) |
-| 1 player, 4 buttons (Mega Drive / PC Engine) | Sends 1 byte for 1P from GPIO25 and 1 byte for 2P from GPIO26. Bit 7 is button 4 | Medium (1 s) |
-| SNES (SNES, 2 players) | Sends 2 bytes for 1P and 2 bytes for 2P in a row from GPIO25 | Fast (0.5 s) |
+| 2 players, 3 buttons | Sends 2 bytes (1P, then 2P) in a row from GPIO25 | 0.5 s on, 0.5 s off |
+| MD/PCE/SNES (2 players) | Sends 2 bytes for 1P and 2 bytes for 2P in a row from GPIO25 | 1 s on, 1 s off |
 
 There are two ways to switch:
 
 1. Select the **Mode** on the settings page.
 2. Press **two controller buttons** together for 1 second. The default is **L3 + R3** (pressing both sticks in). You can change it in the “Mode switch” boxes on the settings page. If either box is empty, this method is disabled.
 
-- The combination steps through 2 players 3 buttons → 1 player 4 buttons → SNES → 2 players 3 buttons. The blinking speed of the built-in LED shows which one is active.
+- The combination steps through 2 players 3 buttons → MD/PCE/SNES → 2 players 3 buttons. The blinking speed of the built-in LED shows which one is active.
 - Holding the buttons longer still switches only once. Release them and hold for 1 second again to switch to the next mode.
 - The combination works on either controller (1P or 2P). The inputs are still sent while you hold the combination, so choose buttons you do not use in games.
 - A switch lasts until power-off. After a power cycle, the mode returns to “Mode at power-on” in the settings.
-- If you leave the mode on 1 player, 4 buttons and use it with a system that does not support 4 buttons, the input is treated as 2P while button 4 is released.
 
 ### Serial protocol
 
@@ -364,20 +365,19 @@ There are two ways to switch:
 |---|---|
 | Serial settings | 115200 bps (default, changeable), 8N1, transmit only, 3.3 V |
 | Send interval | 12 ms (default, changeable). Data is sent continuously, even when nothing changes |
-| Rapid fire | About 12.5 shots/s (toggles every 40 ms). Buttons 2 and 4 (SNES: ②, Y, SR) are in opposite phase to the others |
+| Rapid fire | About 12.5 shots/s (toggles every 40 ms). Buttons 2 and 4 (MD/PCE/SNES: B, X, Z) are in opposite phase to the others |
 
 Every bit is Active Low (0 = ON, 1 = OFF).
 
 | bit | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
 |---|---|---|---|---|---|---|---|---|
 | 2 players, 3 buttons | ID (0 = 1P, 1 = 2P) | Button 3 | Button 2 | Button 1 | Right | Left | Down | Up |
-| 1 player, 4 buttons | Button 4 | Button 3 | Button 2 | Button 1 | Right | Left | Down | Up |
-| SNES set 0 | ID (0 = 1P, 1 = 2P) | 0 | SELECT | START | Right | Left | Down | Up |
-| SNES set 1 | ID (0 = 1P, 1 = 2P) | 1 | SR | SL | Y | X | ② | ① |
+| MD/PCE/SNES set 0 | ID (0 = 1P, 1 = 2P) | 0 | MODE | START | Right | Left | Down | Up |
+| MD/PCE/SNES set 1 | ID (0 = 1P, 1 = 2P) | 1 | Z | Y | X | C | B | A |
 
-In SNES mode, 4 bytes are sent: 1P set 0, 1P set 1, 2P set 0, 2P set 1.
+In MD/PCE/SNES mode, 4 bytes are sent: 1P set 0, 1P set 1, 2P set 0, 2P set 1.
 
-With nothing pressed, the value is `0x7F` for 1P and `0xFF` for 2P in 2-player 3-button mode, `0xFF` in 1-player 4-button mode, and `0x3F` `0x7F` `0xBF` `0xFF` in SNES mode.
+With nothing pressed, the value is `0x7F` for 1P and `0xFF` for 2P in 2-player 3-button mode, and `0x3F` `0x7F` `0xBF` `0xFF` in MD/PCE/SNES mode.
 
 ### Settings
 
@@ -398,7 +398,7 @@ With nothing pressed, the value is `0x7F` for 1P and `0xFF` for 2P in 2-player 3
 
 - **Wi-Fi interferes with Bluetooth.** Using both at once can cause input lag or disconnects. When you have finished the setup, hold the BOOT button for 1 second to turn Wi-Fi off. Hold it for 1 second again to turn it back on. It is recommended to turn off “Enable Wi-Fi at power-on” for normal use.
 - **Do not hold the BOOT button while powering on.** The board enters upload mode.
-- **If nothing arrives:** check that “Start sending” has been pressed, that the receiver’s GND is connected, and that the baud rate matches. If the receiver uses separate input pins for 1P and 2P, also check that GPIO25 and GPIO26 are connected correctly in 1-player 4-button mode.
+- **If nothing arrives:** check that “Start sending” has been pressed, that the receiver’s GND is connected, and that the baud rate matches.
 - **If a controller does not connect:** try “Forget paired controllers” first. On chips other than the plain ESP32, Bluetooth Classic controllers such as the PS4 cannot connect.
 - **If `Bluepad32.h` is not found when compiling:** you may have selected a board from the regular “esp32” group. Select the board again from Tools → Board → “ESP32 + Bluepad32 Arduino”.
 - **If the upload stays at “Connecting…”:** some boards require you to hold the BOOT button on the board when you start the upload.

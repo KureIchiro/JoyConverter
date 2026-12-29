@@ -1,0 +1,97 @@
+================================================================
+PS Controller input / output specification
+================================================================
+
+Target
+----------------------------------------------------------------
+MCU: STM32F103C6T6, 48 MHz, CubeIDE / HAL
+Inputs: two wired PS1/PS2 controller ports (shared CLK/CMD, separate ATT/DATA)
+USB: full-speed HID gamepad, P1
+UART: USART2, 115200 baud, 8-N-1, two-player output every 12 ms
+
+GPIO
+----------------------------------------------------------------
+PS controller bus (3.3-V logic):
+  STM32 PA3  -> both controller CLOCK
+  STM32 PA1  -> both controller COMMAND
+  STM32 PA4  -> P1 ATTENTION
+  STM32 PA5  <- P1 DATA
+  STM32 PA6  -> P2 ATTENTION
+  STM32 PA7  <- P2 DATA
+
+Other:
+  PC13 -> on-board LED, active low
+  PA2  -> USART2 TX
+  PA11 / PA12 -> USB D- / D+
+
+For the common 9-pin controller connector: DATA=1, COMMAND=2, GND=4,
+3.3-V supply=5, ATTENTION=6, CLOCK=7. ACK is not used. Do not connect the
+7.5-V pin. Power controllers from a suitable regulated 3.3-V supply and
+connect its ground to STM32 ground. Confirm the connector pin numbering for
+the cable being used before wiring.
+
+PS serial polling
+----------------------------------------------------------------
+The MCU asserts the selected ATTENTION line low and sends
+01 42 00 00 00 00 00 00 00, LSB first, with CLOCK idle high. The controller's
+response is read simultaneously. Response byte 2 must be 5A; bytes 3 and 4
+contain the active-low digital button fields. A controller that does not
+respond with 5A is treated as disconnected/all buttons released.
+
+Response byte 3:
+  bit 0 Select, bit 3 Start, bit 4 Up, bit 5 Right,
+  bit 6 Down, bit 7 Left
+Response byte 4:
+  bit 2 L1, bit 3 R1, bit 4 Triangle, bit 5 Circle,
+  bit 6 Cross, bit 7 Square
+
+Both digital and analog-mode pads use these button byte offsets. Analog
+stick axes and pressure values are not mapped.
+
+Mode and button maps
+----------------------------------------------------------------
+P1's L1 + R1 combination is debounced for 30 ms. Holding the combination
+advances once while held, and releases do not advance the mode:
+  0: 3-button (power-on default)
+  1: MD6 / PCE
+  2: SNES
+then wraps to mode 0. LED blink half-periods are 500 ms (3-button),
+1000 ms (MD6/PCE), and 2000 ms (SNES).
+
+3-button:
+  Button 1=Cross, Button 2=Circle, Button 3=Square.
+MD6:
+  Up/Down/Left/Right, Start, Mode(Select), A(Square), B(Cross), C(Circle),
+  X(L1), Y(Triangle), Z(R1).
+SNES:
+  Up/Down/Left/Right, Start, Select, B(Circle), A(Cross), Y(Triangle),
+  X(Square), L(L1), R(R1).
+
+Serial output
+----------------------------------------------------------------
+Frames are sent at approximately 12-ms intervals, active low:
+
+3-button mode, 2 bytes (P1 then P2):
+  bit 0 Up, bit 1 Down, bit 2 Left, bit 3 Right,
+  bit 4 Button 1, bit 5 Button 2, bit 6 Button 3,
+  bit 7 player ID (0=P1, 1=P2)
+
+MD6 and SNES modes, 4 bytes in this order:
+  P1 group 0, P1 group 1, P2 group 0, P2 group 1
+  bit 0..5: six active-low controls for that group
+  bit 6: group ID (0=directions/start/mode-or-select, 1=six action buttons)
+  bit 7: player ID (0=P1, 1=P2)
+
+USB HID
+----------------------------------------------------------------
+The USB device exposes one gamepad (P1) with a 4-bit hat switch and 12
+buttons. The active mode's mapping is used. P2 is available through the
+USART2 frame stream, not as a second USB HID device.
+
+Verification
+----------------------------------------------------------------
+Build with STM32CubeIDE using the Debug configuration. It keeps debug
+symbols while using -Os so the firmware fits the STM32F103C6's 32-KB flash.
+With the board connected by USB, the host should enumerate "PS Controller
+USB". Check directions/buttons in the OS game-controller panel. Verify
+USART2 with a 115200-bps 8-N-1 receiver and test each mode and both ports.

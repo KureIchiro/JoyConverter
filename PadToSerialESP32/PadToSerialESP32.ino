@@ -28,12 +28,12 @@ struct SnesMap { uint8_t ver; int8_t hold[2][SNES_ITEMS], turbo[2][SNES_ITEMS]; 
 struct Btn { uint32_t t0; bool fired; };
 
 Cfg cfg;
-SnesMap snes;
+SnesMap md6;    // MD/PCE/SNES: 上,下,左,右,START,MODE,A,B,C,X,Y,Z の順
 Preferences pref;
 WebServer web(80);
 ControllerPtr pads[2];
 bool padGeneric[2];
-const uint16_t LED_MS[3] = {2000, 1000, 500};
+const uint16_t LED_MS[2] = {500, 1000};  // 0=3ボタン 1=MD/PCE/SNES
 
 uint8_t mode;
 bool sending, apOn;
@@ -41,24 +41,34 @@ uint32_t testMask[2], testUntil[2];
 
 void defaults() {
   memset(&cfg, 0, sizeof(cfg));
-  cfg.ver = 3; cfg.apBoot = 1; cfg.combo[0] = 8; cfg.combo[1] = 9;
+  cfg.ver = 5; cfg.bootMode = 1; cfg.apBoot = 1; cfg.combo[0] = 8; cfg.combo[1] = 9;
    cfg.dead = 50; cfg.period = 12; cfg.baud = 115200;
   for (int p = 0; p < 2; p++) for (int b = 0; b < 4; b++) { cfg.hold[p][b] = b; cfg.turbo[p][b] = -1; }
-  static const int8_t sd[SNES_ITEMS] = {16, 17, 18, 19, 12, 11, 1, 0, 3, 2, 4, 5};
-  snes.ver = 1;
-  for (int p = 0; p < 2; p++) for (int b = 0; b < SNES_ITEMS; b++) { snes.hold[p][b] = sd[b]; snes.turbo[p][b] = -1; }
+  static const int8_t md[SNES_ITEMS] = {16, 17, 18, 19, 12, 11, 2, 0, 1, 6, 3, 7};
+  md6.ver = 1;
+  for (int p = 0; p < 2; p++) for (int b = 0; b < SNES_ITEMS; b++) { md6.hold[p][b] = md[b]; md6.turbo[p][b] = -1; }
 }
 void loadCfg() {
   defaults();
   Cfg t;
-  if (pref.getBytes("cfg", &t, sizeof(t)) == sizeof(t) && (t.ver == 2 || t.ver == 3)) {
+  if (pref.getBytes("cfg", &t, sizeof(t)) == sizeof(t) &&
+      (t.ver >= 2 && t.ver <= 5)) {
     if (t.ver == 2) { t.ps3 = 0; t.ver = 3; }
+    if (t.ver == 3) {
+      t.bootMode = t.bootMode == 1 ? 0 : (t.bootMode == 2 ? 1 : (t.bootMode == 3 ? 2 : 0));
+      t.ver = 4;
+    }
+    if (t.ver == 4) {                       // SNESモードをなくした: 1(SNES)と2(MD/PCE)は1にまとめる
+      t.bootMode = t.bootMode == 0 ? 0 : 1;
+      t.ver = 5;
+    }
     cfg = t;
   }
+  if (cfg.bootMode > 1) cfg.bootMode = 1;
   SnesMap s;
-  if (pref.getBytes("snes", &s, sizeof(s)) == sizeof(s) && s.ver == 1) snes = s;
+  if (pref.getBytes("md6", &s, sizeof(s)) == sizeof(s) && s.ver == 1) md6 = s;
 }
-void saveCfg() { pref.putBytes("cfg", &cfg, sizeof(cfg)); pref.putBytes("snes", &snes, sizeof(snes)); }
+void saveCfg() { pref.putBytes("cfg", &cfg, sizeof(cfg)); pref.putBytes("md6", &md6, sizeof(md6)); }
 
 void beginSerial() {
   Serial1.end(); Serial2.end();
@@ -144,20 +154,20 @@ uint8_t encode(int p) {
   for (int b = 0; b < 4; b++) {
     if (!assignedOn(m, cfg.hold[p][b], cfg.turbo[p][b], ph, b)) continue;
     if (b < 3) v &= ~(1 << (4 + b));
-    else if (mode == 1) v &= ~0x80;
   }
   if (mode == 0 && p == 0) v &= ~0x80;
   return v;
 }
 
-void encodeSnes(int p, uint8_t *out) {
+// MD/PCE/SNES の4バイト形式 (bit7=1P/2P, bit6=組)
+void encode12(const SnesMap &map, int p, uint8_t *out) {
   uint32_t m = readPad(p);
   uint8_t ph = turboPhase();
   for (int s = 0; s < 2; s++) {
     uint8_t v = 0x3F | (s << 6) | (p << 7);
     for (int i = 0; i < 6; i++) {
       int b = s * 6 + i;
-      if (assignedOn(m, snes.hold[p][b], snes.turbo[p][b], ph, b)) v &= ~(1 << i);
+      if (assignedOn(m, map.hold[p][b], map.turbo[p][b], ph, b)) v &= ~(1 << i);
     }
     out[s] = v;
   }
@@ -197,7 +207,7 @@ void hCfgGet() {
            ",\"swap\":" + cfg.swap + ",\"ls\":" + cfg.lstick + ",\"dead\":" + cfg.dead + ",\"ps3\":" + cfg.ps3 +
            ",\"per\":" + cfg.period + ",\"baud\":" + cfg.baud +
            ",\"h\":" + list(cfg.hold[0], 8) + ",\"t\":" + list(cfg.turbo[0], 8) +
-           ",\"sh\":" + list(snes.hold[0], 2 * SNES_ITEMS) + ",\"st\":" + list(snes.turbo[0], 2 * SNES_ITEMS) +
+           ",\"mh\":" + list(md6.hold[0], 2 * SNES_ITEMS) + ",\"mt\":" + list(md6.turbo[0], 2 * SNES_ITEMS) +
            ",\"cb\":[" + String(cfg.combo[0]) + "," + String(cfg.combo[1]) + "]}");
 }
 void parseList(const String &s, int8_t *out, int n) {
@@ -212,7 +222,7 @@ void parseList(const String &s, int8_t *out, int n) {
   }
 }
 void hCfgPost() {
-  cfg.bootMode = constrain(web.arg("boot").toInt(), 0, 2);
+  cfg.bootMode = constrain(web.arg("boot").toInt(), 0, 1);
   cfg.apBoot   = web.arg("ap").toInt() ? 1 : 0;
   cfg.autoSend = web.arg("auto").toInt() ? 1 : 0;
   cfg.swap     = web.arg("swap").toInt() ? 1 : 0;
@@ -223,8 +233,8 @@ void hCfgPost() {
   cfg.baud     = constrain((long)web.arg("baud").toInt(), 300L, 2000000L);
   parseList(web.arg("h"), cfg.hold[0], 8);
   parseList(web.arg("t"), cfg.turbo[0], 8);
-  parseList(web.arg("sh"), snes.hold[0], 2 * SNES_ITEMS);
-  parseList(web.arg("st"), snes.turbo[0], 2 * SNES_ITEMS);
+  parseList(web.arg("mh"), md6.hold[0], 2 * SNES_ITEMS);
+  parseList(web.arg("mt"), md6.turbo[0], 2 * SNES_ITEMS);
   String cb = web.arg("cb");
   int ci = cb.indexOf(',');
   int ca = ci < 0 ? -1 : cb.substring(0, ci).toInt(), cc = ci < 0 ? -1 : cb.substring(ci + 1).toInt();
@@ -241,7 +251,7 @@ void setupWeb() {
   web.on("/api/cfg", HTTP_GET, hCfgGet);
   web.on("/api/cfg", HTTP_POST, hCfgPost);
   web.on("/api/send", []() { sending = web.arg("on").toInt(); sendJson("{}"); });
-  web.on("/api/mode", []() { mode = constrain(web.arg("m").toInt(), 0, 2); sendJson("{}"); });
+  web.on("/api/mode", []() { mode = constrain(web.arg("m").toInt(), 0, 1); sendJson("{}"); });
   web.on("/api/test", []() {
     int p = web.arg("p").toInt() ? 1 : 0;
     testMask[p] = strtoul(web.arg("v").c_str(), nullptr, 10);
@@ -278,7 +288,7 @@ void setup() {
   pinMode(PIN_LED, OUTPUT);
   pref.begin("pad32", false);
   loadCfg();
-  mode = cfg.bootMode <= 2 ? cfg.bootMode : 0;
+  mode = cfg.bootMode <= 1 ? cfg.bootMode : 1;
   sending = cfg.autoSend;
   beginSerial();
   BP32.setup(&onConnected, &onDisconnected);
@@ -290,7 +300,7 @@ void loop() {
   BP32.update();
   if (apOn) web.handleClient();
 
-  if (longPress(btnMode, digitalRead(PIN_MODE) == LOW) | longPress(btnCombo, comboHeld())) mode = (mode + 1) % 3;
+  if (longPress(btnMode, digitalRead(PIN_MODE) == LOW) | longPress(btnCombo, comboHeld())) mode = (mode + 1) % 2;
   if (longPress(btnSetup, digitalRead(PIN_SETUP) == LOW)) { if (apOn) apStop(); else apStart(); }
 
   static uint32_t last;
@@ -298,11 +308,12 @@ void loop() {
   if (sending && now - last >= cfg.period) {
     last += cfg.period;
     if (now - last >= cfg.period) last = now;
-    if (mode == 2) { uint8_t buf[4]; encodeSnes(0, buf); encodeSnes(1, buf + 2); Serial1.write(buf, 4); }
+    if (mode >= 1) {
+      uint8_t buf[4]; encode12(md6, 0, buf); encode12(md6, 1, buf + 2); Serial1.write(buf, 4);
+    }
     else {
       uint8_t a = encode(0), b = encode(1);
-      if (mode == 0) { uint8_t buf[2] = {a, b}; Serial1.write(buf, 2); }
-      else { Serial1.write(a); Serial2.write(b); }
+      uint8_t buf[2] = {a, b}; Serial1.write(buf, 2);
     }
   }
   digitalWrite(PIN_LED, (now / LED_MS[mode]) & 1);

@@ -15,17 +15,16 @@ namespace PadToSerial
 
         Thread thread;
         volatile bool run;
-        string port1, port2;
+        string port1;
         SendMode mode;
         long retryAt;
 
         public bool Running { get { return run; } }
 
-        public void Start(string p1, string p2, SendMode sendMode)
+        public void Start(string p1, SendMode sendMode)
         {
             Stop();
             port1 = p1;
-            port2 = sendMode == SendMode.One4 ? p2 : null;
             mode = sendMode;
             retryAt = 0;
             Status = Tx.T("ポートを開いています…", "Opening the port...");
@@ -43,7 +42,7 @@ namespace PadToSerial
         void Loop()
         {
             Native.timeBeginPeriod(1);
-            SerialPort sp1 = null, sp2 = null;
+            SerialPort sp1 = null;
             var sw = Stopwatch.StartNew();
             long next = 0;
             var b = new byte[4];
@@ -52,12 +51,11 @@ namespace PadToSerial
                 while (run)
                 {
                     long now = sw.ElapsedMilliseconds;
-                    if (now >= retryAt && (sp1 == null || (port2 != null && sp2 == null)))
+                    if (now >= retryAt && sp1 == null)
                     {
                         retryAt = now + 1000;
                         string err = null;
-                        if (sp1 == null) sp1 = Open(port1, ref err);
-                        if (port2 != null && sp2 == null) sp2 = Open(port2, ref err);
+                        sp1 = Open(port1, ref err);
                         Status = err == null ? SendingText()
                                : err + Tx.T("(1 秒ごとにやり直します)", " (retrying every second)");
                     }
@@ -65,11 +63,6 @@ namespace PadToSerial
                     if (sp1 != null)
                     {
                         Write(ref sp1, b, Protocol.Pack(mode, s1, s2, b), now);
-                    }
-                    if (sp2 != null)
-                    {
-                        b[0] = Protocol.Byte4(s2);
-                        Write(ref sp2, b, 1, now);
                     }
                     next += Protocol.PeriodMs;
                     long wait = next - sw.ElapsedMilliseconds;
@@ -80,14 +73,13 @@ namespace PadToSerial
             finally
             {
                 Close(sp1);
-                Close(sp2);
                 Native.timeEndPeriod(1);
             }
         }
 
         string SendingText()
         {
-            return Tx.T("送っています: ", "Sending: ") + port1 + (port2 != null ? " / " + port2 : "")
+            return Tx.T("送っています: ", "Sending: ") + port1
                  + Tx.T("(12ms ごと)", " (every 12 ms)");
         }
 
@@ -116,7 +108,7 @@ namespace PadToSerial
             catch (Exception e)
             {
                 sp.Dispose();
-                err = (err == null ? "" : err + " / ") + name + Tx.T(" を開けません: ", " cannot be opened: ") + e.Message;
+                err = name + Tx.T(" を開けません: ", " cannot be opened: ") + e.Message;
                 return null;
             }
         }
