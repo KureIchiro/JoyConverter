@@ -62,12 +62,14 @@ Communication: UART 115200bps (Recommended) / USB HID Joystick
 - 2-controller 3-button mode: serial sends Controller 1 & 2.
   The LED turns on/off every 1 second.
 - 1-controller 4-button mode: serial sends Controller 1 only, with bit 7
-  as Button 4 (for the ESP32 Mega Drive / PC Engine emulators).
-  The LED turns on/off every 500 ms.
-  Used with the other emulators, the input is treated as player 2
+  as Button 4. The LED turns on/off every 500 ms.
+  Used with emulators that read the 1-byte format, the input is treated as player 2
   while Button 4 is released.
 - USB HID always sends 4 buttons (Button 4 = bit 7 of the report),
   in both modes.
+- NOTE: The serial output (both modes) cannot be used with emulators set
+  to MD/PCE/SNES mode, which accept only the 4-byte format. USB HID is
+  not affected.
 
 4. License
 ----------------------------------------------------------------
@@ -142,11 +144,12 @@ Japanese
 ・2コン3ボタンモード：シリアルはコントローラー①・②を送信。
   LEDは1秒ごとに点灯・消灯。
 ・1コン4ボタンモード：シリアルはコントローラー①のみを送信し、
-  b7をボタン4にする (ESP32のメガドライブ・PCエンジンのエミュレータ用)。
-  LEDは500msごとに点灯・消灯。
-  このモードのままほかの機種のエミュレータで使うと、ボタン4を
+  b7をボタン4にする。LEDは500msごとに点灯・消灯。
+  このモードのまま1バイト形式を読むエミュレータで使うと、ボタン4を
   離しているあいだは2Pとして扱われる。
 ・USB HIDはモードによらず4ボタン (ボタン4 = レポートの bit7) を送信。
+・【注意】シリアル出力は (どちらのモードも) MD/PCE/SNESモードでは使えない
+  (4バイト形式のみを受け付けるため)。USB HIDには影響しない。
 
 4. ライセンス
 ----------------------------------------------------------------

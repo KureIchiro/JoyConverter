@@ -3,6 +3,7 @@
 Interval: 12ms (approx. 83.3Hz)
 Format: 2-byte binary (Byte 1: P1 Data, Byte 2: P2 Data)
         1-controller 4-button mode: 1 byte (P1 Data only)
+NOTE:   Neither format can be used in MD/PCE/SNES mode (4-byte format).
 
 Bit structure for each byte (Active Low logic for MSX/Atari):
 bit 7 : ID (0=Controller 1, 1=Controller 2)
@@ -28,6 +29,7 @@ bit 0 : Up       (★0=ON, 1=OFF)
 ・周期：12ms (約83.3Hz) / 受信側60Hzポーリングに最適化
 ・形式：2バイトバイナリ (1Pデータ -> 2Pデータ の順)
         1コン4ボタンモードでは1バイト (1Pデータのみ)
+・注意：どちらの形式も MD/PCE/SNESモード (4バイト形式) では使えない。
 ・ビット構造：
   b7   : ID (0=Controller 1, 1=Controller 2)
          1コン4ボタンモードではボタン4 (★0 = ON / 1 = OFF)
