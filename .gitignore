@@ -1,5 +1,6 @@
 # STM32CubeIDE build output
-/Joystick_Converter_STM32/AtariToUsb/Debug/
+**/Debug/
+**/Release/
 
 # .NET build output and local binaries
 **/bin/
